@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Corre, capivara</title>
+<style>
+/* jogo de tela única; cena fixa de dia */
+html,body{height:100%}
+body{margin:0;background:#17483a;color:#fff;font:700 18px system-ui,sans-serif;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+#j{position:relative;height:100%;max-width:480px;margin:0 auto}
+canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;text-shadow:0 2px 0 #0007;font-size:22px}
+#menu{position:absolute;left:16px;right:16px;top:28%;background:#17483aee;border-radius:18px;padding:22px;text-align:center}
+h1{margin:0 0 8px;font-size:2rem}p{margin:8px 0;font-weight:400}
+button{font:inherit;background:#ffd23f;color:#3b2a00;border:0;border-radius:12px;padding:14px 32px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff}
+</style>
+<div id="j"><canvas id="c" aria-label="Pista do jogo"></canvas>
+<div id="hud"><span id="m">Moedas 0/10</span><span id="d">0 m</span></div>
+<div id="menu"><h1>Corre, capivara</h1><p id="txt">Deslize para os lados para trocar de pista e para cima para pular. No computador, use as setas.</p><p>Pule os troncos e desvie das pedras.</p><button id="b">Jogar</button></div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),$=i=>document.getElementById(i);
+let W,H,run=false,lane=1,px=1,y=0,vy=0,itens=[],moedas=0,dist=0,prox=0,aviso=0,t0=0,rec=0;
+try{rec=+localStorage.rec||0}catch(e){}
+function tam(){const r=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*r;c.height=H*r;x.setTransform(r,0,0,r,0,0)}
+addEventListener('resize',tam);tam();
+/* z: 1 = longe, 0 = na capivara */
+const proj=(l,z)=>{const s=1/(1+z*4),hor=H*.28,base=H*.82;return{x:W/2+(l-1)*W*.3*s,y:hor+(base-hor)*s,s}};
+function circ(a,b,r,cor){x.fillStyle=cor;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function ret(a,b,w,h,r,cor){x.fillStyle=cor;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
+function desenha(){
+ const u=Math.min(W,480)/390;
+ x.fillStyle='#8fd8f5';x.fillRect(0,0,W,H*.3);x.fillStyle='#4fa85a';x.fillRect(0,H*.28,W,H);
+ circ(W*.82,H*.13,28*u,'#ffe66d');
+ const a=proj(-.55,1.5),b=proj(2.55,1.5),d=proj(2.55,-.1),e=proj(-.55,-.1);
+ x.fillStyle='#d9b77e';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.lineTo(d.x,d.y);x.lineTo(d.x,H);x.lineTo(e.x,H);x.lineTo(e.x,e.y);x.fill();
+ for(let i=0;i<10;i++){const z=((i/10-dist*.012)%1+1)%1;for(const l of[.5,1.5]){const p=proj(l,z);ret(p.x-3*p.s,p.y,6*p.s,24*p.s,2,'#fff8')}
+  for(const l of[-1.1,3.1]){const p=proj(l,z);ret(p.x-6*u*p.s,p.y-50*u*p.s,12*u*p.s,50*u*p.s,2,'#7a4b25');circ(p.x,p.y-70*u*p.s,34*u*p.s,'#23733f')}}
+ for(const o of [...itens].sort((m,n)=>n.z-m.z)){const p=proj(o.l,o.z),s=p.s*u;
+  if(o.k==='moeda'){circ(p.x,p.y-30*s,18*s,'#e8a800');circ(p.x,p.y-30*s,12*s,'#ffd23f')}
+  else if(o.k==='tronco'){ret(p.x-48*s,p.y-30*s,96*s,30*s,14*s,'#8a5429');circ(p.x+36*s,p.y-15*s,11*s,'#e0b27a')}
+  else{ret(p.x-42*s,p.y-85*s,84*s,85*s,32*s,'#6d7580');circ(p.x-12*s,p.y-60*s,12*s,'#8b939e')}}
+ const p=proj(px,0),q=p.y-y*u,pe=run&&!y?Math.sin(dist*1.5)*6*u:0;
+ x.globalAlpha=.25;ret(p.x-30*u,p.y-6*u,60*u,12*u,8*u,'#000');x.globalAlpha=1;
+ ret(p.x-24*u,q-18*u+pe,14*u,20*u,6*u,'#5c3b20');ret(p.x+10*u,q-18*u-pe,14*u,20*u,6*u,'#5c3b20');
+ ret(p.x-32*u,q-66*u,64*u,56*u,26*u,'#a8713f');ret(p.x-24*u,q-100*u,48*u,44*u,18*u,'#b9824d');
+ circ(p.x-18*u,q-100*u,8*u,'#7a4f2b');circ(p.x+18*u,q-100*u,8*u,'#7a4f2b');
+ if(aviso>0){x.fillStyle='#fff';x.textAlign='center';x.font=`700 ${24*u}px system-ui`;x.fillText('Passou de 10: moedas zeradas!',W/2,H*.22)}
+}
+function pegaMoeda(){moedas++;if(moedas>10){moedas=0;aviso=1.5}}
+function hud(){$('m').textContent=`Moedas ${moedas}/10`;$('d').textContent=`${dist|0} m`}
+function passo(dt){
+ const v=Math.min(.55+dist/1500,1.1);dist+=v*dt*20;aviso-=dt;px+=(lane-px)*Math.min(1,dt*14);
+ if(y>0||vy){vy-=1800*dt;y+=vy*dt;if(y<=0){y=0;vy=0}}
+ prox-=v*dt;
+ if(prox<=0){prox=.45;const l=Math.random()*3|0,r=Math.random();itens.push({l,z:1.2,k:r<.55?'moeda':r<.8?'tronco':'pedra'})}
+ for(const o of itens){o.z-=v*dt*.8;
+  if(!o.fim&&Math.abs(o.z)<.04&&Math.abs(o.l-px)<.5){
+   if(o.k==='moeda'){o.fim=o.some=true;pegaMoeda()}
+   else if(o.k==='pedra'||y<35)return acaba()}}
+ itens=itens.filter(o=>!o.some&&o.z>-.12);hud()}
+function acaba(){run=false;rec=Math.max(rec,dist|0);try{localStorage.rec=rec}catch(e){}
+ $('txt').textContent=`Você correu ${dist|0} m. Seu recorde é ${rec} m.`;$('b').textContent='Jogar de novo';$('menu').hidden=false}
+function loop(t){const dt=Math.min((t-t0)/1000,.05);t0=t;if(run)passo(dt);desenha();requestAnimationFrame(loop)}
+$('b').onclick=()=>{lane=px=1;y=vy=moedas=dist=aviso=0;prox=0;itens=[];hud();$('menu').hidden=true;$('b').blur();run=true};
+function age(a){if(!run)return;if(a==='e')lane=Math.max(0,lane-1);if(a==='d')lane=Math.min(2,lane+1);if(a==='p'&&!y)vy=520}
+addEventListener('keydown',e=>{const a={ArrowLeft:'e',ArrowRight:'d',ArrowUp:'p',' ':'p'}[e.key];if(a&&run){e.preventDefault();age(a)}});
+let ini;
+addEventListener('pointerdown',e=>ini=[e.clientX,e.clientY]);
+addEventListener('pointermove',e=>{if(!ini)return;const dx=e.clientX-ini[0],dy=e.clientY-ini[1];if(Math.max(Math.abs(dx),Math.abs(dy))<30)return;
+ age(Math.abs(dx)>Math.abs(dy)?(dx<0?'e':'d'):dy<0?'p':'');ini=null});
+addEventListener('pointerup',()=>ini=null);
+requestAnimationFrame(loop);
+</script>
